@@ -25,7 +25,7 @@ Offline, zero-internet clipboard and text transfer between Android and PC (Windo
 >
 > | Role | Device / OS | Notes |
 > | :--- | :--- | :--- |
-> | **Phone** | Samsung Galaxy A13 4G (Exynos 850, 4 GB RAM)  Android | Package ID: `io.github.monon747.clipbridge` |
+> | **Phone** | Samsung Galaxy A13 4G (Exynos 850, 4 GB RAM)  Android | Package ID: `io.github.safayatibrahim.clipbridge` |
 > | **Laptop (Windows)** | ASUS E202SA (Intel Celeron N3050, 4 GB DDR3 RAM)  Windows 10 Pro | Low-RAM headless background receiver via `pythonw.exe` |
 > | **Laptop (Linux)** | ASUS E202SA  Linux Mint Debian Edition (LMDE) | BlueZ D-Bus (`org.bluez.Profile1`) + `xclip`/`wl-copy` |
 >
@@ -55,7 +55,7 @@ clipbridge/
                ### Clone the Repository
 
                ```bash
-               git clone [https://github.com/Monon747/clipbridge.git](https://github.com/Monon747/clipbridge.git)
+               git clone [https://github.com/safayatibrahim/clipbridge.git](https://github.com/safayatibrahim/clipbridge.git)
                cd clipbridge
                ```
 
