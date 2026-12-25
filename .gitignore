@@ -1,0 +1,87 @@
+# --- Local device configs & private data (MAC addresses, pairing notes) ---
+*.local.*
+config.local.json
+devices.local.json
+paired_devices.*
+*.mac
+.env
+.env.*
+!.env.example
+!*.example.json
+
+# --- Android / Gradle / Kotlin / Java ---
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/build/
+android/app/build/
+android/.cxx/
+android/.externalNativeBuild/
+android/captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+*.keystore
+*.jks
+google-services.json
+*.hprof
+
+# --- Python (Mode B desktop receiver) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+*.spec
+pip-wheel-metadata/
+
+# --- Optional native desktop builds (desktop/native: C/C++, Code::Blocks, MSYS2, Go, Rust) ---
+desktop/native/bin/
+desktop/native/obj/
+desktop/native/target/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.dylib
+*.out
+*.depend
+*.layout
+
+# --- Logs, runtime files & temporary artifacts ---
+*.log
+*.pid
+*.sock
+*.lock
+crash_*.txt
+*.tmp
+*.bak
+tmp/
+
+# --- IDEs & editors ---
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+
+# --- OS clutter (Windows & Linux) ---
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.directory
+.Trash-*
+.DS_Store
