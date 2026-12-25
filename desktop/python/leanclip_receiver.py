@@ -23,6 +23,8 @@ def read_exact(port: serial.Serial, size: int, timeout: float = 30.0) -> bytes |
     while len(chunks) < size:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
+            if chunks:
+                raise TimeoutError("timed out in the middle of a frame")
             return None
         port.timeout = min(1.0, remaining)
         part = port.read(size - len(chunks))
