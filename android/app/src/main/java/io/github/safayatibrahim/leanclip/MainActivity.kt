@@ -59,7 +59,6 @@ class MainActivity : Activity() {
             hint = "Text to send"
             minLines = 5
             gravity = android.view.Gravity.TOP
-            setTextIsSelectable(true)
         }
         root.addView(message, LinearLayout.LayoutParams(-1, 0, 1f))
         sendButton = Button(this).apply {
@@ -142,6 +141,13 @@ class MainActivity : Activity() {
                 socket = selected.createRfcommSocketToServiceRecord(sppUuid)
                 socket.connect()
                 val bytes = text.toByteArray(Charsets.UTF_8)
+                if (bytes.isEmpty() || bytes.size > MAX_PAYLOAD_BYTES) {
+                    runOnUiThread {
+                        status.text = "Text must be between 1 byte and 10 MiB."
+                        sendButton.isEnabled = true
+                    }
+                    return@execute
+                }
                 DataOutputStream(socket.outputStream).use { output ->
                     output.writeInt(bytes.size)
                     output.write(bytes)
@@ -170,5 +176,5 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object { private const val REQUEST_CONNECT = 41 }
+    companion object { private const val REQUEST_CONNECT = 41; private const val MAX_PAYLOAD_BYTES = 10 * 1024 * 1024 }
 }
