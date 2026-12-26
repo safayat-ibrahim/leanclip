@@ -1,11 +1,11 @@
 # LeanClip
 
-LeanClip sends text from Android to a paired Windows or Linux PC over Bluetooth Classic. The first implementation provides an Android app and a small Python serial-port receiver. It works offline and requires no account, internet connection, or cloud relay.
+LeanClip sends text and individual files from Android to a paired Windows or Linux PC over Bluetooth Classic. The Android app and Python serial-port receiver work offline and require no account, internet connection, or cloud relay.
 
 ## Components
 
-- **Android app** (`android/`): choose a paired device, type text, or share plain text into LeanClip; press **Send to PC**.
-- **Desktop receiver** (`desktop/python/`): reads framed text from an incoming Bluetooth serial port and replaces the desktop clipboard.
+- **Android app** (`android/`): choose a paired device, paste or type text, or share text or one file into LeanClip; press **Send to PC**.
+- **Desktop receiver** (`desktop/python/`): receives text and files from an incoming Bluetooth serial port, updates the desktop clipboard, and saves files in `Documents/LeanClip`.
 - **Protocol and setup**: see [protocol](docs/protocol.md) and [platform setup](docs/setup.md).
 
 ## Quick start
@@ -21,7 +21,7 @@ LeanClip sends text from Android to a paired Windows or Linux PC over Bluetooth 
    ```sh
    python desktop/python/leanclip_receiver.py --config config.local.json
    ```
-6. Open `android/` in Android Studio, run the `app` configuration on a paired Android device, choose the PC, and send text. Apps can also share plain text to LeanClip.
+6. Open `android/` in Android Studio, run the `app` configuration on a paired Android device, choose the PC, and send text or a file. Apps can also share content to LeanClip.
 
 The receiver must be running before sending. See [docs/setup.md](docs/setup.md) for pairing and port setup.
 
@@ -33,11 +33,11 @@ Open `android/` in Android Studio and allow Gradle sync. The project targets And
 
 The phone connects using the standard SPP UUID and sends a four-byte big-endian UTF-8 byte length followed by the text payload. The receiver rejects empty or greater-than-10-MiB frames. OS Bluetooth pairing and link security authenticate the peer; LeanClip does not create or store passwords, account credentials, API keys, or tokens. Anyone still paired and able to access the serial endpoint can update the PC clipboard, so remove devices from the OS pairing list when they should no longer be trusted.
 
-Messages are held in memory in transit. The receiver puts the latest message in the PC clipboard and does not save a history. Local port/device configuration stays in ignored `config.local.json` files.
+Messages are held in memory in transit. The receiver copies text to the PC clipboard and retains text locally for four hours; shared files are saved in `Documents/LeanClip`. Local port/device configuration stays in ignored `config.local.json` files.
 
 ## Current scope
 
-Implemented: Android-to-PC text send, Android Share target, Python serial receiver, UTF-8 framing, payload cap, and local configuration.
+Implemented: Android-to-PC text and single-file send, explicit paste from the Android clipboard, Python serial receiver, UTF-8 framing, payload cap, four-hour local text history, and local configuration. The Windows clipboard itself exposes one current item; LeanClip retains older text entries in local app data rather than injecting them into Windows' Win+V history.
 
 Not implemented yet: PC-to-phone sync, background clipboard monitoring, HID keyboard mode, automated service installation, and reconnect management. LeanClip uses an explicit send action on Android; it never reads the clipboard silently in the background.
 
