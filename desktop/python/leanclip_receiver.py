@@ -63,6 +63,10 @@ def load_config(path: Path) -> dict:
     port = config.get("port")
     if not isinstance(port, str) or not port.strip():
         raise ValueError("config must define a non-empty serial 'port'")
+    baudrate = config.get("baudrate", 115200)
+    if isinstance(baudrate, bool) or not isinstance(baudrate, int) or baudrate <= 0:
+        raise ValueError("config 'baudrate' must be a positive integer")
+    config["baudrate"] = baudrate
     return config
 
 
@@ -80,7 +84,9 @@ def main() -> int:
     try:
         config = load_config(args.config)
         port_name = args.port or config["port"]
-        baudrate = args.baudrate or int(config.get("baudrate", 115200))
+        if args.baudrate is not None and args.baudrate <= 0:
+            raise ValueError("baudrate must be a positive integer")
+        baudrate = args.baudrate or config["baudrate"]
         LOG.info("Opening paired Bluetooth serial port %s", port_name)
         with serial.Serial(port_name, baudrate=baudrate, timeout=1) as connection:
             LOG.info("LeanClip receiver ready; waiting for messages")
