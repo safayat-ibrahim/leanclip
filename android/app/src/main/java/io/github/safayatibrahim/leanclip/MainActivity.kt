@@ -6,19 +6,22 @@ import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.BluetoothSocket
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.view.View
+import android.provider.OpenableColumns
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.Spinner
 import android.widget.TextView
-import android.widget.Toast
 import android.widget.EditText
+import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
+import java.io.InputStream
 import java.util.UUID
 import java.util.concurrent.Executors
 
@@ -31,13 +34,16 @@ class MainActivity : Activity() {
     private lateinit var message: EditText
     private lateinit var status: TextView
     private lateinit var sendButton: Button
+    private lateinit var pasteButton: Button
+    private var sharedFile: Uri? = null
+    private var sharedFileName: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         adapter = (getSystemService(BLUETOOTH_SERVICE) as BluetoothManager).adapter
         buildUi()
-        consumeSharedText(intent)
         if (hasConnectPermission()) refreshDevices() else requestConnectPermission()
+        consumeSharedText(intent)
     }
 
     private fun buildUi() {
@@ -56,11 +62,16 @@ class MainActivity : Activity() {
         devicePicker = Spinner(this)
         root.addView(devicePicker)
         message = EditText(this).apply {
-            hint = "Text to send"
+            hint = "Paste or type text to send"
             minLines = 5
             gravity = android.view.Gravity.TOP
         }
         root.addView(message, LinearLayout.LayoutParams(-1, 0, 1f))
+        pasteButton = Button(this).apply {
+            text = "Paste from clipboard"
+            setOnClickListener { pasteFromClipboard() }
+        }
+        root.addView(pasteButton)
         sendButton = Button(this).apply {
             text = "Send to PC"
             setOnClickListener { sendMessage() }
@@ -112,15 +123,54 @@ class MainActivity : Activity() {
     }
 
     private fun consumeSharedText(source: Intent?) {
-        if (source?.action == Intent.ACTION_SEND && source.type?.startsWith("text/") == true) {
+        if (source?.action == Intent.ACTION_SEND) {
+            sharedFile = null
+            sharedFileName = null
+            @Suppress("DEPRECATION")
+            val uri = source.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)
+            if (uri != null) {
+                sharedFile = uri
+                sharedFileName = displayName(uri)
+                message.isEnabled = false
+                status.text = "Ready to send file: ${sharedFileName ?: "shared file"}"
+                return
+            }
+            message.isEnabled = true
             val shared = source.getCharSequenceExtra(Intent.EXTRA_TEXT)
-            if (!shared.isNullOrEmpty()) message.setText(shared)
+            if (!shared.isNullOrEmpty()) {
+                message.setText(shared)
+            }
         }
     }
 
+    private fun pasteFromClipboard() {
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = clipboard.primaryClip
+        if (clip == null || clip.itemCount == 0) {
+            status.text = "The clipboard is empty."
+            return
+        }
+        val pasted = clip.getItemAt(0).coerceToText(this)
+        if (pasted.isNullOrEmpty()) {
+            status.text = "The clipboard does not contain pasteable text."
+            return
+        }
+        sharedFile = null
+        sharedFileName = null
+        message.isEnabled = true
+        message.setText(pasted)
+        status.text = "Pasted text into LeanClip. Press Send to PC when ready."
+    }
+
+    private fun displayName(uri: Uri): String? =
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        }
+
     private fun sendMessage() {
         val text = message.text.toString()
-        if (text.isEmpty()) {
+        val fileUri = sharedFile
+        if (fileUri == null && text.isEmpty()) {
             status.text = "Enter or share some text first."
             return
         }
@@ -140,20 +190,21 @@ class MainActivity : Activity() {
             try {
                 socket = selected.createRfcommSocketToServiceRecord(sppUuid)
                 socket.connect()
-                val bytes = text.toByteArray(Charsets.UTF_8)
-                if (bytes.isEmpty() || bytes.size > MAX_PAYLOAD_BYTES) {
-                    runOnUiThread {
-                        status.text = "Text must be between 1 byte and 10 MiB."
-                        sendButton.isEnabled = true
-                    }
-                    return@execute
-                }
+                val payload = if (fileUri != null) encodeFile(fileUri) else encodeText(text)
+                if (payload.size > MAX_PAYLOAD_BYTES) throw IllegalArgumentException("The shared item exceeds 10 MiB.")
                 DataOutputStream(socket.outputStream).use { output ->
-                    output.writeInt(bytes.size)
-                    output.write(bytes)
+                    output.writeInt(payload.size)
+                    output.write(payload)
                     output.flush()
                 }
-                runOnUiThread { status.text = "Sent ${bytes.size} UTF-8 bytes."; sendButton.isEnabled = true }
+                runOnUiThread {
+                    status.text = if (fileUri == null) {
+                        "Sent ${text.toByteArray(Charsets.UTF_8).size} UTF-8 bytes."
+                    } else {
+                        "Sent ${sharedFileName ?: "file"}; the PC saves files in Documents/LeanClip."
+                    }
+                    sendButton.isEnabled = true
+                }
             } catch (error: Exception) {
                 runOnUiThread {
                     status.text = "Send failed: ${error.message ?: error.javaClass.simpleName}"
@@ -163,6 +214,39 @@ class MainActivity : Activity() {
                 try { socket?.close() } catch (_: Exception) {}
             }
         }
+    }
+
+    private fun encodeText(text: String): ByteArray =
+        MESSAGE_MAGIC + byteArrayOf(MESSAGE_TEXT) + text.toByteArray(Charsets.UTF_8)
+
+    private fun encodeFile(uri: Uri): ByteArray {
+        val name = (sharedFileName ?: displayName(uri) ?: "shared-file").toByteArray(Charsets.UTF_8)
+        require(name.isNotEmpty() && name.size <= 0xffff) { "The file name is too long." }
+        val contents = contentResolver.openInputStream(uri)?.use { readBounded(it) }
+            ?: throw IllegalArgumentException("Could not read the shared file.")
+        val result = ByteArrayOutputStream(MESSAGE_MAGIC.size + 3 + name.size + contents.size)
+        DataOutputStream(result).use { output ->
+            output.write(MESSAGE_MAGIC)
+            output.writeByte(MESSAGE_FILE)
+            output.writeShort(name.size)
+            output.write(name)
+            output.write(contents)
+        }
+        return result.toByteArray()
+    }
+
+    private fun readBounded(input: InputStream): ByteArray {
+        val result = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (result.size() + count > MAX_PAYLOAD_BYTES - MESSAGE_MAGIC.size - 3) {
+                throw IllegalArgumentException("The shared file exceeds 10 MiB.")
+            }
+            result.write(buffer, 0, count)
+        }
+        return result.toByteArray()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -176,5 +260,11 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
-    companion object { private const val REQUEST_CONNECT = 41; private const val MAX_PAYLOAD_BYTES = 10 * 1024 * 1024 }
+    companion object {
+        private const val REQUEST_CONNECT = 41
+        private const val MAX_PAYLOAD_BYTES = 10 * 1024 * 1024
+        private val MESSAGE_MAGIC = byteArrayOf(76, 67, 80, 49)
+        private const val MESSAGE_TEXT = 84
+        private const val MESSAGE_FILE = 70
+    }
 }
